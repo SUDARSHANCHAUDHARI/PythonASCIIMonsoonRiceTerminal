@@ -9,6 +9,7 @@ import math
 import os
 import select
 import shutil
+import signal
 import sys
 import time
 
@@ -311,12 +312,49 @@ class Canvas:
         return ('\x1b[0m\r\n' if color else '\n').join(out)
 
 
+def finite(text):
+    """argparse type: a finite number."""
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError('invalid number: %r' % text)
+    if not math.isfinite(v):
+        raise argparse.ArgumentTypeError('must be a finite number')
+    return v
+
+
+def read_keys(fd):
+    """Return the keys waiting on fd, or None at end of input.
+
+    A lone Esc comes back as the ESC character. Arrow keys and other escape sequences are dropped, so they
+    do not quit the app.
+    """
+    data = os.read(fd, 1024).decode(errors='ignore')
+    if not data:
+        return None
+    keys, i = [], 0
+    while i < len(data):
+        if data[i] == '\x1b' and data[i + 1:i + 2] in ('[', 'O'):
+            i += 2
+            while i < len(data) and not '@' <= data[i] <= '~':
+                i += 1
+        else:
+            keys.append(data[i])
+        i += 1
+    return keys
+
+
+def stop_on_signal(signum, frame):
+    raise SystemExit(128 + signum)
+
+
 def main():
     ap = argparse.ArgumentParser(description='ASCII monsoon rice terraces in the terminal.')
     ap.add_argument('--frame', action='store_true', help='run the storm for --t seconds, print one plain-text frame and exit')
-    ap.add_argument('--t', type=float, default=6, help='seconds to run before --frame prints (default 6)')
+    ap.add_argument('--t', type=finite, default=6, help='seconds to run before --frame prints (default 6)')
     ap.add_argument('--light', action='store_true', help='start with light rain')
     ap.add_argument('--strike', action='store_true', help='start with a lightning strike')
+    ap.add_argument('--version', action='version', version='%(prog)s 1.0.0')
     args = ap.parse_args()
 
     sc = make_scene()
@@ -336,33 +374,53 @@ def main():
 
     if args.strike:
         strike(sc)
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.stderr.write('monsoon.py: needs an interactive terminal (use --frame for plain text)\n')
+        sys.exit(2)
     try:
         import termios
         import tty
-        fd = sys.stdin.fileno()
-        old = termios.tcgetattr(fd)
-        tty.setcbreak(fd)
-    except (ImportError, OSError, ValueError):
+    except ImportError:
         termios = None
+    fd = sys.stdin.fileno()
+    old = None
+    if termios:
+        try:
+            old = termios.tcgetattr(fd)
+            tty.setcbreak(fd)
+        except termios.error as err:
+            sys.stderr.write('monsoon.py: cannot read keys from this terminal: %s\n' % err)
+            sys.exit(2)
+    for name in ('SIGTERM', 'SIGHUP'):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop_on_signal)
     sys.stdout.write('\x1b[?1049h\x1b[?25l')
-    paused, sim_t = False, 0.0
+    paused, sim_t, last_size = False, 0.0, None
     last_t = time.monotonic()
     try:
         while True:
-            if termios and select.select([sys.stdin], [], [], 0)[0]:
-                key = os.read(sys.stdin.fileno(), 1).decode(errors='ignore')
-                if key in ('q', 'Q', '\x1b'):
-                    break
-                if key in ('r', 'R'):
-                    sc['heavy'] = not sc['heavy']
-                elif key in ('l', 'L'):
-                    strike(sc)
-                elif key == ' ':
-                    paused = not paused
+            quit_now = False
+            if old is not None and select.select([sys.stdin], [], [], 0)[0]:
+                keys = read_keys(fd)
+                quit_now = keys is None
+                for key in keys or ():
+                    if key in ('q', 'Q', '\x1b'):
+                        quit_now = True
+                    elif key in ('r', 'R'):
+                        sc['heavy'] = not sc['heavy']
+                    elif key in ('l', 'L'):
+                        strike(sc)
+                    elif key == ' ':
+                        paused = not paused
+            if quit_now:
+                break
             t = time.monotonic()
             dt = min(0.05, t - last_t)
             last_t = t
             size = shutil.get_terminal_size((100, 30))
+            if size != last_size:
+                sys.stdout.write('\x1b[2J')
+                last_size = size
             cv = Canvas(size.columns, max(1, size.lines - 1))
             if not paused:
                 sim_t += dt
@@ -375,10 +433,16 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        sys.stdout.write('\x1b[0m\x1b[?25h\x1b[?1049l')
-        sys.stdout.flush()
-        if termios:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        try:
+            sys.stdout.write('\x1b[0m\x1b[?25h\x1b[?1049l')
+            sys.stdout.flush()
+        except OSError:
+            pass
+        if old is not None:
+            try:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old)
+            except termios.error:
+                pass
 
 
 if __name__ == '__main__':
