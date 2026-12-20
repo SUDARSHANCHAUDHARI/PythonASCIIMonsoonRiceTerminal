@@ -1,5 +1,7 @@
 # PythonASCIIMonsoonRiceTerminal
 
+**Project page:** https://monsoonrice.py.sudarshantechlabs.com
+
 ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Python 3](https://img.shields.io/badge/python-3-blue) ![Terminal](https://img.shields.io/badge/platform-terminal-black)
 
 > A Thai rice paddy in monsoon rain, drawn in coloured ASCII letters in your terminal. Rain falls on green terraces, ripples spread on the water and lightning lights up the clouds.
