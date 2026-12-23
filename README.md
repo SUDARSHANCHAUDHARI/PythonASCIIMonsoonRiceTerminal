@@ -8,6 +8,13 @@
 
 PythonASCIIMonsoonRiceTerminal is the terminal twin of [ThreeJSASCIIMonsoonRice](https://github.com/SUDARSHANCHAUDHARI/ThreeJSASCIIMonsoonRice). Dark clouds drift over hazy hills while rain falls on a stack of flooded terraces, with a small sala hut and a few palms in the wind.
 
+## Screenshots
+
+![PythonASCIIMonsoonRiceTerminal screenshot 1](screenshots/screenshot-1.jpg)
+![PythonASCIIMonsoonRiceTerminal screenshot 2](screenshots/screenshot-2.jpg)
+![PythonASCIIMonsoonRiceTerminal screenshot 3](screenshots/screenshot-3.jpg)
+![PythonASCIIMonsoonRiceTerminal screenshot 4](screenshots/screenshot-4.jpg)
+
 ## Overview
 
 One Python file, standard library only. The storm is a line-for-line port of the simulation in the three.js page, with the same seed, the same layout and the same physics. Each frame is drawn with 24-bit ANSI colour, one letter per terminal cell, picked by brightness from the same 17-step ramp.
